@@ -1,48 +1,49 @@
 # Forge Experiments
 
-**What would convince me that a model learned from a mistake?**
+**I removed the language model from a system that scored 100%. The score stayed at 100%.**
 
-I run small experiments before committing to a larger training run. The most useful one so far produced a perfect score and a reason to question it.
+This is my notebook for small experiments in memory, adaptation and model evaluation. I use short runs to decide which questions deserve a larger training budget.
 
-## Mirror 3 · Which component learned?
+[All experiments](https://jimpopoola-website.vercel.app/lab) · [Mirror 3](https://jimpopoola-website.vercel.app/lab/mirror-3) · [Correction trials](https://jimpopoola-website.vercel.app/lab/corrections) · [Mirror 2](https://jimpopoola-website.vercel.app/lab/mirror-2)
 
-I tested a frozen Qwen3.5-0.8B model with a separate memory on 72 held-out cases. The combined system answered twice as many cases correctly. Then I removed the language model.
+## Mirror 3 · What did the model contribute?
 
-| Condition | Correct |
-| --- | ---: |
-| Frozen model alone | 36/72 |
-| Frozen model with memory | 72/72 |
-| Memory alone | 72/72 |
+I froze Qwen3.5-0.8B and trained a small recurrent memory separately. Training that component took 0.77 seconds. I evaluated three configurations on the same 72 held-out cases.
 
-The memory trained in 0.77 seconds. Its performance on its own changed my interpretation. This task established that the memory could solve the cases. It gave me no evidence of an improvement in the frozen model.
+| Configuration | Correct | What the comparison tells us |
+| --- | ---: | --- |
+| Frozen model | 36/72 | Where the model starts on this task |
+| Frozen model with memory | 72/72 | Adding the memory closes the entire gap |
+| Memory alone | 72/72 | The smaller component can solve every case by itself |
 
-### Other trials from the same session
+The first two rows suggest a useful next step would be to improve how the model uses memory. The third row changed my priority. **I needed a harder evaluation.** Once the memory reaches the ceiling, the score has no room to reveal what the model adds.
 
-| Trial | Observation |
-| --- | --- |
-| LoRA baseline | An adapter trained in about 38 seconds. |
-| Show the model its prior attempts | The score rose, but the comparison did not isolate a benefit from prior experience. |
-| Train on corrections | The trained model stopped correcting itself on the test. |
-| Move memory inside the model | Performance declined. |
-| Separate navigation experiment | A four-parameter system steered a simulated rover across 2,048 routes. |
+### A harder test I’d run next
 
-These were short pilots on one Mac. The navigation task used a different evaluation from the 72-case comparison.
+Give the system a previous correction that looks useful, then change which project it applies to. For example, one repository switches its test command while another keeps the original. Hold out whole task families during training. Can the system tell when to reuse the correction and when to leave a correct answer alone?
+
+## A second surprise · Training on corrections
+
+In a separate pilot, the model stopped correcting itself after I trained it on corrections. A final accuracy score alone would make it hard to diagnose that change.
+
+| Trial | What happened | What I’d check next |
+| --- | --- | --- |
+| Show prior attempts | The score rose. | Give the control the same amount of extra context. |
+| Train on corrections | Revisions stopped in the pilot. | Count repaired mistakes and newly spoiled answers separately. |
+| Move memory inside the model | Performance fell. | Match the training budget and isolate which cases changed. |
+
+These were brief trials on one Mac. A LoRA baseline trained in about 38 seconds. Its timing and the 0.77-second memory run cover different training jobs. In a separate navigation task, a four-parameter system steered a simulated rover across 2,048 routes.
 
 ## Mirror 2 · What survives the next task?
 
-Across five sequential classification tasks and 20 random seeds, mean forgetting fell from 0.4226 with the Adam baseline to 0.0999 with the experimental training method. Lower is better. The result is specific to this sequence of tasks.
+I trained on five classification tasks in sequence without replaying stored examples. Across 20 random seeds, mean forgetting fell from **0.4226 with Adam to 0.0999 with the experimental update rule**. Lower values mean less loss of earlier performance.
 
-Two checks also changed the direction of the work. A reduced memory budget performed comparably to full retention in a separate replay, and an apparent optimizer advantage disappeared after matching compute budgets.
+There is a catch worth testing. A network that learns less on the latest task may disturb earlier tasks less. I’d pair the seeds and compare forgetting at matched new-task accuracy. In another trial, an apparent optimizer advantage disappeared after I matched compute budgets.
 
-## Next experiment
+## Research materials
 
-I would separate three kinds of failure. Did the system miss relevant evidence? Did it answer without support? Did a correction break an answer it had previously gotten right? Scoring all three would make it harder for a system to improve one metric by simply refusing more questions.
+The Mirror code and datasets are private. For experiments with public artifacts, see [the replay measurements](https://github.com/bdrazn/nueralMEM) and [BlobPager’s validation data](https://github.com/bdrazn/blobpager/blob/main/blobpager/logs/e7b-validation-digest.json).
 
-## Related work
+**Tools** · Python, MLX, LoRA, Qwen3.5-0.8B and Node.js
 
-- [Forge Memory](https://github.com/bdrazn/forge-memory) covers retrieval and latency measurements.
-- [BlobPager](https://github.com/bdrazn/blobpager) documents a separate inference study I directed with ForgeAI, the research agent I built.
-
-The training code and datasets for Mirror remain private.
-
-**Tools** · Python, MLX, LoRA, Qwen3.5-0.8B, Node.js
+[Forge Memory](https://github.com/bdrazn/forge-memory) · [Jimmy Popoola](https://github.com/bdrazn/bdrazn)
