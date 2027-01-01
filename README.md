@@ -1,67 +1,48 @@
-# Forge Experiments — small models, honest results, and the infra that's missing
+# Forge Experiments
 
-Where Forge tries the ideas that aren't ready for production: memory inside model weights, learning from mistakes on a 0.8B model, and a computer compiled into a language model. Most of it fails. The failures are the point.
+**What would convince me that a model learned from a mistake?**
 
-> Most code and data are private. This page is the public lab record.
+I run small experiments before committing to a larger training run. The most useful one so far produced a perfect score and a reason to question it.
 
-## The goal
+## Mirror 3 · Which component learned?
 
-From the Mirror 3 working note:
+I tested a frozen Qwen3.5-0.8B model with a separate memory on 72 held-out cases. The combined system answered twice as many cases correctly. Then I removed the language model.
 
-> A stable small model that recognises when it lacks evidence, investigates with tools, corrects errors, and retains verified lessons in removable weights. Model size and closed-book recall are secondary. Measure unsupported claims alongside useful answers, so that refusing everything cannot count as success.
+| Condition | Correct |
+| --- | ---: |
+| Frozen model alone | 36/72 |
+| Frozen model with memory | 72/72 |
+| Memory alone | 72/72 |
 
-That last clause matters: an abstention is cheap, so the bench scores refusals and answers on the same board.
+The memory trained in 0.77 seconds. Its performance on its own changed my interpretation. This task established that the memory could solve the cases. It gave me no evidence of an improvement in the frozen model.
 
-## Mirror 3 — Qwen3.5 0.8B on one Mac
+### Other trials from the same session
 
-Four-bit Qwen3.5 0.8B, LoRA, MLX, five-minute pilots. Six experiments in one sitting:
+| Trial | Observation |
+| --- | --- |
+| LoRA baseline | An adapter trained in about 38 seconds. |
+| Show the model its prior attempts | The score rose, but the comparison did not isolate a benefit from prior experience. |
+| Train on corrections | The trained model stopped correcting itself on the test. |
+| Move memory inside the model | Performance declined. |
+| Separate navigation experiment | A four-parameter system steered a simulated rover across 2,048 routes. |
 
-| # | Experiment | Result | Time |
-| --- | --- | --- | --- |
-| 1 | LoRA fine-tune | Baseline trained adapter | ~38 s |
-| 2 | Feed it its previous experiences | Improved, but **no measurable difference** from experience | 63 s |
-| 3 | Train on corrections | **The trained model stopped correcting itself** | 81 s |
-| 4 | Frozen Qwen + small prediction-error-driven **recurrent memory** | **36/72 → 72/72 (100%)** on the held-out set; recurrent memory alone reached the same score | 0.77 s train · 6.96 s total |
-| 5 | Tiny rover | A **4-parameter** learning system steered a simulated rover across **2,048 routes** — no LLM | 1.36 s total |
-| 6 | Recurrent memory **inside** Qwen's hidden states (32,800 trainable params) | **Degraded the model** | 3.98 s train · 24.6 s total |
+These were short pilots on one Mac. The navigation task used a different evaluation from the 72-case comparison.
 
-**The honest headline:** the 100% result was the memory doing the work, not Qwen getting better. We made a small learning mechanism that can complement a frozen model — we did not yet improve the frozen model. Experiment 6 is what trying to do that looked like, and it failed. The next lead came from published work on selective memory in this exact model family: we were injecting in the wrong place.
+## Mirror 2 · What survives the next task?
 
-## Mirror 2 — the "brain equation", tested
+Across five sequential classification tasks and 20 random seeds, mean forgetting fell from 0.4226 with the Adam baseline to 0.0999 with the experimental training method. Lower is better. The result is specific to this sequence of tasks.
 
-- **Two-timescale continual learning** — protected slow weights + fast updates, no replay buffer: mean forgetting **0.0999** vs **0.4226** for default Adam across five sequential classification tasks (20 seeds).
-- **Active forgetting** — a 15%-retention buffer was statistically indistinguishable from a perfect-recall buffer on real Forge task-memory sessions, so the perfect-recall target was dropped.
-- **Two results that killed their own ideas** — a recency term turned out to be the wrong shape, and an optimizer-search "win" was a budget artifact once budgets were matched. Both stayed in the record.
+Two checks also changed the direction of the work. A reduced memory budget performed comparably to full retention in a separate replay, and an apparent optimizer advantage disappeared after matching compute budgets.
 
-## The computer
+## Next experiment
 
-**Qwenputer** (an open project by divagr18) is the spur for this thread: a CPU compiled into the weights of a language model — an exact computer inside Qwen3.5-4B with its Gated DeltaNet state as RAM: a hashed directory, chunk chains, registers and snapshot persistence, all in-weights.
+I would separate three kinds of failure. Did the system miss relevant evidence? Did it answer without support? Did a correction break an answer it had previously gotten right? Scoring all three would make it harder for a system to improve one metric by simply refusing more questions.
 
-Forge's contribution was to port that memory-store design out of the weights into an ordinary Node module with no dependencies, then add the piece the model didn't have — recall by meaning — and use it to prototype the embedding-free retrieval geometry now used in production (a 4D golden-angle torus; see **Forge Memory**).
+## Related work
 
-The port is deliberately blunt about its limits: word-overlap is recall, not semantics; a 64-bit signature collided too often in practice, so the default became 256 bits; a one-word query cannot tell a real match from a hash coincidence.
+- [Forge Memory](https://github.com/bdrazn/forge-memory) covers retrieval and latency measurements.
+- [BlobPager](https://github.com/bdrazn/blobpager) documents a separate inference study I directed with ForgeAI, the research agent I built.
 
-## What's missing: training infrastructure
+The training code and datasets for Mirror remain private.
 
-Every experiment above ran on one laptop under a five-minute budget. That is enough to falsify an idea in seconds — and not enough to train a model that keeps what it learns.
-
-What this work needs next is infrastructure, not more ideas:
-
-- a real training setup (more than one consumer GPU) and the queueing to use it;
-- reproducible dataset construction and seeded runs as a default, not a favour;
-- regression evals that weight **unsupported answers** as heavily as wrong ones, and track newly spoiled answers after every edit;
-- versioned checkpoints and detachable weight changes, so "did it learn?" has an answer that survives a restart.
-
-That is the next thing I want to build. The experiments are waiting for it.
-
-## Also in the lab
-
-Retrieval-judge calibration · thought-loop triage · phyllotaxis search (golden-angle parallel byte-target search) · memory activation experiments · PHY evidence sharing across a swarm · an embedding-free 4D torus retriever.
-
-## Stack
-
-Python · MLX / LoRA · Qwen3.5-0.8B · Node (dependency-free prototypes) · replay benchmarks
-
-## Status
-
-Ongoing research. No production code is in these experiments; the results here are from controlled, seeded runs.
+**Tools** · Python, MLX, LoRA, Qwen3.5-0.8B, Node.js
